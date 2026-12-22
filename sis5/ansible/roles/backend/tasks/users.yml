@@ -20,6 +20,13 @@
     shell: /usr/sbin/nologin
     create_home: false
 
+- name: Create system user excuse-api (runs only the API, no login, no home)
+  ansible.builtin.user:
+    name: "{{ api_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
 - name: Limited sudo for deploy-bot (only restart the service)
   ansible.builtin.template:
     src: sudoers-deploy.j2

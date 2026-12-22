@@ -1,0 +1,7 @@
+---
+# Redis = data storage of the Excuse API (excuses and votes)
+redis_maxmemory: 64mb
+# RDB snapshots: save to disk after 300 s if 1 key changed, after 60 s if 100 keys changed
+redis_save_rules:
+  - "300 1"
+  - "60 100"

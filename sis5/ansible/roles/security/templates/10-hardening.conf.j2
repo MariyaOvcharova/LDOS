@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# SSH hardening. This file is read before 50-cloud-init.conf, and in sshd
+# the first value wins, so these settings cannot be switched back by cloud-init.
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+PermitEmptyPasswords no
+MaxAuthTries {{ security_ssh_max_auth_tries }}
+LoginGraceTime 30
+X11Forwarding no
+AllowAgentForwarding no
+ClientAliveInterval 300
+ClientAliveCountMax 2
+AllowUsers {{ security_ssh_allow_users | join(' ') }}

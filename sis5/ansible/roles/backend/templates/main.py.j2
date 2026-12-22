@@ -1,4 +1,162 @@
-import time
-while True:
-    print("Excuse API is running")
-    time.sleep(60)
+"""IT Excuse Generator - backend API.
+
+Runs as systemd service excuse-api (user excuse-api). Data is stored in Redis.
+Only nginx on the frontend can reach it (UFW: port {{ api_port }} only from {{ internal_subnet }}).
+
+  GET    /api/health              status of the API and of Redis
+  GET    /api/excuse              one random excuse
+  GET    /api/excuses             all excuses, most votes first
+  POST   /api/excuses             add an excuse   {"text": "..."}
+  POST   /api/excuses/<id>/vote   +1 vote
+  DELETE /api/excuses/<id>        delete an excuse
+"""
+import json
+import logging
+import os
+import random
+import re
+import socket
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import redis
+
+LISTEN = os.environ.get("API_LISTEN", "{{ backend_ip }}")
+PORT = int(os.environ.get("API_PORT", "{{ api_port }}"))
+LOG_FILE = os.environ.get("API_LOG", "{{ log_dir }}/error.log")
+MAX_TEXT = 200
+MAX_BODY = 1024
+
+# Redis password: systemd gives it to this process only (LoadCredential=redis.pass)
+_cred_dir = os.environ.get("CREDENTIALS_DIRECTORY", "")
+with open(os.path.join(_cred_dir, "redis.pass"), encoding="utf-8") as f:
+    REDIS_PASSWORD = f.read().strip()
+
+logging.basicConfig(filename=LOG_FILE, level=logging.WARNING,
+                    format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("excuse-api")
+
+db = redis.Redis(host="127.0.0.1", port={{ redis_port }}, password=REDIS_PASSWORD,
+                 socket_timeout=2, socket_connect_timeout=2, decode_responses=True)
+
+SEED = [
+    "It works on my machine.",
+    "That's a caching issue, clear your browser cache.",
+    "The Wi-Fi at the university has no DHCP for VMs.",
+    "It must be a DNS problem. It is always DNS.",
+    "Somebody else is holding the dpkg lock.",
+    "The cloud is just someone else's computer, and it is down.",
+    "It was fine in the staging environment.",
+    "That is not a bug, it is an undocumented feature.",
+    "The unattended-upgrades were installing 150 packages.",
+    "Docker kill is a manual stop, so it did not restart.",
+]
+
+
+def seed_if_empty():
+    """First start: put some excuses into an empty database."""
+    if db.exists("excuse:next_id"):
+        return
+    for text in SEED:
+        add_excuse(text)
+
+
+def add_excuse(text):
+    new_id = db.incr("excuse:next_id")
+    pipe = db.pipeline()
+    pipe.hset("excuses", new_id, text)
+    pipe.zadd("votes", {new_id: 0})
+    pipe.execute()
+    return {"id": new_id, "text": text, "votes": 0}
+
+
+def get_excuse(excuse_id):
+    text = db.hget("excuses", excuse_id)
+    if text is None:
+        return None
+    return {"id": int(excuse_id), "text": text, "votes": int(db.zscore("votes", excuse_id) or 0)}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "excuse-api"
+    sys_version = ""
+
+    def log_message(self, fmt, *args):   # access log is done by nginx
+        pass
+
+    def send_json(self, status, data):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Backend", socket.gethostname())
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > MAX_BODY:
+            return None
+        try:
+            return json.loads(self.rfile.read(length))
+        except ValueError:
+            return None
+
+    def handle_api(self, method):
+        path = self.path.split("?", 1)[0].rstrip("/")
+        try:
+            if method == "GET" and path == "/api/health":
+                return self.send_json(200, {"status": "ok", "redis": db.ping(),
+                                            "excuses": db.hlen("excuses"),
+                                            "host": socket.gethostname()})
+            if method == "GET" and path == "/api/excuse":
+                ids = db.hkeys("excuses")
+                if not ids:
+                    return self.send_json(404, {"error": "no excuses yet"})
+                return self.send_json(200, get_excuse(random.choice(ids)))
+            if method == "GET" and path == "/api/excuses":
+                ids = db.zrevrange("votes", 0, 49)
+                return self.send_json(200, [e for e in (get_excuse(i) for i in ids) if e])
+            if method == "POST" and path == "/api/excuses":
+                data = self.read_json()
+                text = (data or {}).get("text", "") if isinstance(data, dict) else ""
+                text = " ".join(str(text).split())
+                if not 3 <= len(text) <= MAX_TEXT:
+                    return self.send_json(400, {"error": f"text must be 3-{MAX_TEXT} characters"})
+                return self.send_json(201, add_excuse(text))
+            m = re.fullmatch(r"/api/excuses/(\d+)(/vote)?", path)
+            if m and db.hexists("excuses", m.group(1)):
+                excuse_id = m.group(1)
+                if method == "POST" and m.group(2):
+                    db.zincrby("votes", 1, excuse_id)
+                    return self.send_json(200, get_excuse(excuse_id))
+                if method == "DELETE" and not m.group(2):
+                    db.hdel("excuses", excuse_id)
+                    db.zrem("votes", excuse_id)
+                    return self.send_json(200, {"deleted": int(excuse_id)})
+            return self.send_json(404, {"error": "not found"})
+        except redis.RedisError as e:
+            log.error("Redis error on %s %s: %s", method, path, e)
+            return self.send_json(503, {"error": "database is not available"})
+
+    def do_GET(self):
+        self.handle_api("GET")
+
+    def do_POST(self):
+        self.handle_api("POST")
+
+    def do_DELETE(self):
+        self.handle_api("DELETE")
+
+
+def main():
+    try:
+        seed_if_empty()
+    except redis.RedisError as e:
+        log.error("Redis not ready at start: %s", e)   # API still starts; health shows it
+    server = ThreadingHTTPServer((LISTEN, PORT), Handler)
+    print(f"Excuse API is running on {LISTEN}:{PORT}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

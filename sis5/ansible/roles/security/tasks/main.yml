@@ -1,0 +1,80 @@
+---
+# Final project: Linux security on every VM
+
+# ---------- SSH ----------
+- name: SSH hardening (keys only, no root, only allowed users)
+  ansible.builtin.template:
+    src: 10-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart ssh
+
+# ---------- fail2ban ----------
+- name: Install fail2ban
+  ansible.builtin.apt:
+    name:
+      - fail2ban
+      - python3-systemd
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ apt_cache_valid_time }}"
+    lock_timeout: "{{ apt_lock_timeout }}"
+  register: security_apt
+  retries: "{{ net_retries }}"
+  delay: "{{ net_delay }}"
+  until: security_apt is succeeded
+
+- name: Fail2ban jail for SSH
+  ansible.builtin.template:
+    src: jail-sshd.local.j2
+    dest: /etc/fail2ban/jail.d/sshd.local
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart fail2ban
+
+- name: Start and enable fail2ban
+  ansible.builtin.systemd:
+    name: fail2ban
+    state: started
+    enabled: true
+
+# ---------- kernel ----------
+- name: Kernel network hardening (sysctl)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-hardening.conf
+    reload: true
+  loop: "{{ security_sysctl | dict2items }}"
+
+# ---------- firewall defaults ----------
+# The roles backend / frontend open only their own ports on top of this.
+- name: UFW default - deny all incoming
+  community.general.ufw:
+    default: deny
+    direction: incoming
+
+- name: UFW default - allow outgoing (apt, Docker Hub)
+  community.general.ufw:
+    default: allow
+    direction: outgoing
+
+# (not "limit": all logins from the laptop come through NAT from one address,
+#  a deploy opens several SSH sessions per second; brute force is stopped by fail2ban)
+- name: UFW - allow SSH
+  community.general.ufw:
+    rule: allow
+    port: '22'
+    proto: tcp
+
+- name: UFW logging (blocked packets go to the kernel log)
+  community.general.ufw:
+    logging: 'low'
+
+- name: Enable UFW
+  community.general.ufw:
+    state: enabled

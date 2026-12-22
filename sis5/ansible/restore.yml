@@ -1,12 +1,14 @@
 ---
-# SIS6 Recovery: restore the backend code and logs from the newest backup,
-# restart excuse-api and run all smoke tests.
+# Recovery: restore the backend from the newest backup - code, logs and the Redis
+# database - restart the services and run all smoke tests.
 #   ansible-playbook -i inventory.ini restore.yml
 #   ansible-playbook -i inventory.ini restore.yml -e restore_archive=/var/backups/excuse-db/excuse-backup-2026-12-22_030000.tar.gz
 
 - name: Restore backend from backup
   hosts: backend
   become: true
+  vars:
+    restore_redis_file: redis-dump.rdb
   tasks:
     - name: Find backup archives
       ansible.builtin.find:
@@ -27,14 +29,60 @@
       ansible.builtin.debug:
         msg: "Restoring {{ restore_file }}"
 
+    # tar instead of the unarchive module: it can list the archive, unpack to /
+    # and skip one file (--exclude) - unarchive cannot do all of this
+    - name: List the archive
+      ansible.builtin.command: tar -tzf {{ restore_file }}  # noqa command-instead-of-module
+      register: restore_list
+      changed_when: false
+
     - name: Stop excuse-api while files are replaced
       ansible.builtin.systemd:
         name: excuse-api
         state: stopped
 
-    - name: Unpack the archive to / (owners and permissions are kept)
-      ansible.builtin.command: tar -xzpf {{ restore_file }} -C /
+    - name: Unpack code and logs to / (owners and permissions are kept)
+      ansible.builtin.command: tar -xzpf {{ restore_file }} -C / --exclude={{ restore_redis_file }}  # noqa command-instead-of-module
       changed_when: true
+
+    # ---------- Redis database ----------
+    # Order matters: Redis writes its data to dump.rdb when it stops,
+    # so first stop it, then put the backup snapshot in place, then start it.
+    - name: Restore the Redis database
+      when: restore_redis_file in restore_list.stdout_lines
+      block:
+        - name: Stop Redis
+          ansible.builtin.systemd:
+            name: redis-server
+            state: stopped
+
+        - name: Unpack the Redis snapshot to a temporary folder
+          ansible.builtin.tempfile:
+            state: directory
+          register: restore_tmp
+
+        - name: Extract redis-dump.rdb
+          ansible.builtin.command: tar -xzf {{ restore_file }} -C {{ restore_tmp.path }} {{ restore_redis_file }}  # noqa command-instead-of-module
+          changed_when: true
+
+        - name: Put the snapshot into the Redis data folder (owner redis)
+          ansible.builtin.copy:
+            src: "{{ restore_tmp.path }}/{{ restore_redis_file }}"
+            dest: "{{ redis_data_dir }}/dump.rdb"
+            remote_src: true
+            owner: redis
+            group: redis
+            mode: '0660'
+
+        - name: Remove the temporary folder
+          ansible.builtin.file:
+            path: "{{ restore_tmp.path }}"
+            state: absent
+
+        - name: Start Redis with the restored data
+          ansible.builtin.systemd:
+            name: redis-server
+            state: started
 
     # Without main.py the service crashed again and again; systemd may have
     # marked it "failed" (start limit). reset-failed clears that state.
@@ -49,13 +97,17 @@
         state: restarted
         daemon_reload: true
 
-    - name: Wait until main.py is running
-      ansible.builtin.command: pgrep -f main.py
-      register: restore_pgrep
-      changed_when: false
-      retries: 5
-      delay: 2
-      until: restore_pgrep.rc == 0
+    - name: Wait until the API answers and sees Redis
+      ansible.builtin.uri:
+        url: "http://{{ backend_ip }}:{{ api_port }}/api/health"
+      register: restore_health
+      retries: 10
+      delay: 3
+      until: restore_health.status == 200 and restore_health.json.redis
+
+    - name: Show the restored data
+      ansible.builtin.debug:
+        msg: "API is back, Redis has {{ restore_health.json.excuses }} excuses"
 
 - name: Smoke tests after restore
   hosts: all

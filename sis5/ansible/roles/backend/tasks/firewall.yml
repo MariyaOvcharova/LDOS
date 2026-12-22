@@ -1,12 +1,19 @@
 ---
-- name: Configure UFW for Backend (SSH and port 8000)
+# SSH (22) is opened by the role security. The API port only from the internal
+# network, i.e. only nginx on the frontend can call the API.
+- name: UFW - API port 8000 only from the internal subnet
   community.general.ufw:
     rule: allow
-    port: "{{ item }}"
+    port: "{{ api_port | string }}"
     proto: tcp
-  loop:
-    - '22'
-    - "{{ api_port | string }}"
+    from_ip: "{{ internal_subnet }}"
+
+- name: UFW - remove the old rule "8000 from anywhere" (SIS3)
+  community.general.ufw:
+    rule: allow
+    port: "{{ api_port | string }}"
+    proto: tcp
+    delete: true
 
 - name: Enable UFW on Backend
   community.general.ufw:

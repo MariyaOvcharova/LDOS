@@ -16,7 +16,7 @@ while ((Get-Date) -lt $deadline) {
         Write-Host "VM $(("$out" -split '\s+')[0]) is ready (127.0.0.1:$Port)."
         exit 0
     }
-    Write-Host "  $(Get-Date -Format HH:mm:ss) not ready yet, waiting 30 s"
-    Start-Sleep -Seconds 30
+    Write-Host "  $(Get-Date -Format HH:mm:ss) not ready yet, waiting 5 s"
+    Start-Sleep -Seconds 5
 }
 throw "Timeout: VM on port $Port did not become ready in $TimeoutMinutes minutes"

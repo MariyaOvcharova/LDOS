@@ -1,6 +1,7 @@
 #!/bin/bash
 # {{ ansible_managed }}
-# Backup of the Excuse API code and logs. Runs as {{ deploy_user }} (systemd timer).
+# Backup of the Excuse API: code, logs and a snapshot of the Redis database.
+# Runs as {{ deploy_user }} (systemd timer excuse-backup.timer).
 # Result: {{ backup_dir }}/{{ backup_prefix }}-YYYY-MM-DD_HHMMSS.tar.gz
 # Only the last {{ backup_keep }} archives are kept.
 set -euo pipefail
@@ -9,13 +10,22 @@ BACKUP_DIR="{{ backup_dir }}"
 KEEP={{ backup_keep }}
 STAMP="$(date +%F_%H%M%S)"
 ARCHIVE="$BACKUP_DIR/{{ backup_prefix }}-$STAMP.tar.gz"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
 
-# Paths are stored without the leading "/" so restore can unpack with -C /
-tar -czf "$ARCHIVE.tmp" -C / {% for src in backup_sources %}{{ src | regex_replace('^/', '') }} {% endfor %}
+# 1. Redis snapshot over the network protocol (deploy-bot cannot read /var/lib/redis,
+#    and does not need to). Password: from systemd (LoadCredential) or root-only file.
+CRED="${CREDENTIALS_DIRECTORY:-{{ api_config_dir }}}/redis.pass"
+REDISCLI_AUTH="$(cat "$CRED")" redis-cli -h 127.0.0.1 -p {{ redis_port }} --no-auth-warning --rdb "$WORK/{{ backup_redis_file }}" >/dev/null
+echo "Redis snapshot: $(du -h "$WORK/{{ backup_redis_file }}" | cut -f1)"
+
+# 2. Archive: code + logs (paths without the leading "/", restore unpacks with -C /)
+#    + the Redis snapshot (restore puts it back to {{ redis_data_dir }})
+tar -czf "$ARCHIVE.tmp" -C / {% for src in backup_sources %}{{ src | regex_replace('^/', '') }} {% endfor %}-C "$WORK" {{ backup_redis_file }}
 
 mv "$ARCHIVE.tmp" "$ARCHIVE"     # a half-written archive never looks like a real one
 echo "Backup created: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 
-# Rotation: newest first, delete everything after the first $KEEP
+# 3. Rotation: newest first, delete everything after the first $KEEP
 ls -1t "$BACKUP_DIR"/{{ backup_prefix }}-*.tar.gz | tail -n +$((KEEP + 1)) | xargs -r rm -f --
 echo "Archives kept: $(ls -1 "$BACKUP_DIR"/{{ backup_prefix }}-*.tar.gz | wc -l)"

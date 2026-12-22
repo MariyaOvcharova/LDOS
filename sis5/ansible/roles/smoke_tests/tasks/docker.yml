@@ -7,7 +7,7 @@
 
 - name: SMOKE TEST 16 - App answers on /health
   ansible.builtin.uri:
-    url: "http://localhost:{{ app_port }}/health"
+    url: "http://{{ app_bind }}:{{ app_port }}/health"
     return_content: true
   register: smoke_tests_health
   retries: 10

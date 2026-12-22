@@ -3,25 +3,41 @@
 # roles use them: e.g. smoke_tests checks what backend / frontend created.
 # Ansible loads group_vars/ next to the playbook automatically.
 
-app_user: mariya
-deploy_user: deploy-bot
+app_user: mariya            # human admin / developer (SIS2 role table)
+deploy_user: deploy-bot     # deploys and makes backups
 dev_group: develop-team
+api_user: excuse-api        # system user only for the API process (no login, no home)
+
+# Internal network (fixed IPs from the OpenTofu inventory)
+frontend_ip: "{{ hostvars[groups['frontend'][0]].internal_ip }}"
+backend_ip: "{{ hostvars[groups['backend'][0]].internal_ip }}"
 
 # Backend (SIS1 filesystem plan)
 app_dir: /opt/excuse-api/app
 log_dir: /var/log/excuse-gen
 backup_dir: /var/backups/excuse-db
 api_port: 8000
+api_config_dir: /etc/excuse-api      # secrets for the API (redis password), not in git
+
+# Data storage: Redis only on localhost of the backend, with password
+redis_port: 6379
+redis_data_dir: /var/lib/redis
+redis_password_file: "{{ api_config_dir }}/redis.pass"   # root only, chmod 600
 
 # Frontend
 web_root: /var/www/excuse-gen/html
 
-# SIS5 container
+# SIS5 container (info service, load balanced by nginx over both VMs)
 app_image: mariyaovcharova/sis5-app:1.0
 app_container: sis5-app
 app_port: 5000
+# The container port is published only on a private address, never on all interfaces:
+# Docker port publishing goes around UFW, so the address itself must be private.
+app_bind: "{{ '127.0.0.1' if 'frontend' in group_names else internal_ip }}"
 
 # Reliability: apt waits for the dpkg lock and retries on network errors
 apt_lock_timeout: 300
+# apt update only if the package list is older than 1 hour (one update per run, not per task)
+apt_cache_valid_time: 3600
 net_retries: 5
 net_delay: 10

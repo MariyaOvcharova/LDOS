@@ -22,3 +22,6 @@
 
 - name: Reliability tests - crash and self-healing (SIS6)
   ansible.builtin.import_tasks: reliability.yml
+
+- name: Final project - web app end to end and security
+  ansible.builtin.import_tasks: final.yml

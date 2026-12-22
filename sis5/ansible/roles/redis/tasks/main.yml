@@ -1,0 +1,81 @@
+---
+# Final project: Redis data storage on the backend
+- name: Install Redis server and client
+  ansible.builtin.apt:
+    name:
+      - redis-server
+      - redis-tools
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ apt_cache_valid_time }}"
+    lock_timeout: "{{ apt_lock_timeout }}"
+  register: redis_apt
+  retries: "{{ net_retries }}"
+  delay: "{{ net_delay }}"
+  until: redis_apt is succeeded
+
+# The password is made ON the backend once and stays there: it is not in git,
+# not in OpenTofu state and not on the laptop.
+# Only root can read it. The API and the backup get it from systemd (LoadCredential=):
+# systemd gives a private copy only to that one service process.
+- name: Folder for secrets (only root, chmod 700)
+  ansible.builtin.file:
+    path: "{{ api_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Generate the Redis password once (32 random bytes)
+  ansible.builtin.shell: |
+    set -o pipefail
+    umask 077
+    openssl rand -hex 32 > {{ redis_password_file }}
+  args:
+    creates: "{{ redis_password_file }}"
+    executable: /bin/bash
+
+- name: Password file - only root (chmod 600)
+  ansible.builtin.file:
+    path: "{{ redis_password_file }}"
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Read the Redis password
+  ansible.builtin.slurp:
+    src: "{{ redis_password_file }}"
+  register: redis_password_raw
+  no_log: true
+
+- name: Remember the Redis password for the templates
+  ansible.builtin.set_fact:
+    redis_password: "{{ redis_password_raw.content | b64decode | trim }}"
+  no_log: true
+
+- name: Redis data folder - only user redis (chmod 700, SIS2)
+  ansible.builtin.file:
+    path: "{{ redis_data_dir }}"
+    state: directory
+    owner: redis
+    group: redis
+    mode: '0700'
+
+- name: Redis configuration (localhost only, password, snapshots)
+  ansible.builtin.template:
+    src: redis.conf.j2
+    dest: /etc/redis/redis.conf
+    owner: redis
+    group: redis
+    mode: '0640'
+  no_log: true
+  notify: Restart redis
+
+- name: Start and enable Redis
+  ansible.builtin.systemd:
+    name: redis-server
+    state: started
+    enabled: true
+
+- name: Apply Redis restart now (the API needs it)
+  ansible.builtin.meta: flush_handlers

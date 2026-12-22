@@ -1,21 +1,16 @@
 ---
-# Frontend VM1 (SIS1, SIS3)
+# Frontend VM: nginx = web site + reverse proxy to the API + load balancer
 - name: Install Nginx
   ansible.builtin.apt:
     name: nginx
     state: present
     update_cache: true
+    cache_valid_time: "{{ apt_cache_valid_time }}"
     lock_timeout: "{{ apt_lock_timeout }}"
   register: frontend_apt
   retries: "{{ net_retries }}"
   delay: "{{ net_delay }}"
   until: frontend_apt is succeeded
-
-- name: Start and enable Nginx
-  ansible.builtin.service:
-    name: nginx
-    state: started
-    enabled: true
 
 # SIS1: filesystem plan
 - name: Create web folder
@@ -26,14 +21,13 @@
     group: "{{ app_user }}"
     mode: '0755'
 
-- name: Create index.html
+- name: Web page index.html
   ansible.builtin.copy:
-    content: ""
+    src: index.html
     dest: "{{ web_root }}/index.html"
     owner: "{{ app_user }}"
     group: "{{ app_user }}"
     mode: '0644'
-    force: false
 
 - name: Create log folder
   ansible.builtin.file:
@@ -52,14 +46,53 @@
     mode: '0644'
     force: false
 
-# SIS3: firewall
-- name: Configure UFW for Frontend (SSH and HTTP)
+- name: Do not show the nginx version (server_tokens off in nginx.conf)
+  ansible.builtin.lineinfile:
+    path: /etc/nginx/nginx.conf
+    regexp: '^\s*#?\s*server_tokens\s'
+    line: '    server_tokens off;'
+    insertafter: '^http \{'
+  notify: Reload nginx
+
+# nginx site: / page, /api/ -> backend, /info/ -> both containers
+- name: Nginx site excuse-gen
+  ansible.builtin.template:
+    src: excuse-gen.conf.j2
+    dest: /etc/nginx/sites-available/excuse-gen
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload nginx
+
+- name: Enable site excuse-gen
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/excuse-gen
+    dest: /etc/nginx/sites-enabled/excuse-gen
+    state: link
+  notify: Reload nginx
+
+- name: Disable the default nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+
+- name: Check nginx configuration before reload
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Start and enable Nginx
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
+
+- name: Apply nginx reload now
+  ansible.builtin.meta: flush_handlers
+
+# Firewall: SSH (22) is opened by the role security; here only HTTP
+- name: UFW - allow HTTP 80
   community.general.ufw:
     rule: allow
-    port: "{{ item }}"
+    port: '80'
     proto: tcp
-  loop: "{{ frontend_ports }}"
-
-- name: Enable UFW on Frontend
-  community.general.ufw:
-    state: enabled

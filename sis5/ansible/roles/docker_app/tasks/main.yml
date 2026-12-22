@@ -5,6 +5,7 @@
     name: docker.io
     state: present
     update_cache: true
+    cache_valid_time: "{{ apt_cache_valid_time }}"
     lock_timeout: "{{ apt_lock_timeout }}"
   register: docker_app_apt
   retries: "{{ net_retries }}"
@@ -55,20 +56,32 @@
 # Reliability:
 #  --restart unless-stopped  Docker starts the container again after a crash or reboot
 #  --health-*                Docker calls /health every 15 s; 3 failures = "unhealthy"
-- name: Run container sis5-app (restart policy + healthcheck)
+# Security:
+#  -p <private ip>:5000      published only on 127.0.0.1 (frontend) / internal IP (backend):
+#                            Docker port publishing goes around UFW, so never 0.0.0.0
+#  --read-only --tmpfs /tmp  the container cannot change its own files
+#  --cap-drop ALL            no Linux capabilities (the app needs none, runs as appuser)
+#  no-new-privileges         no setuid / privilege escalation inside
+#  --memory / --pids-limit   a broken app cannot eat the whole VM
+- name: Run container sis5-app (restart policy, healthcheck, hardening)
   ansible.builtin.command: >
     docker run -d --name {{ app_container }}
     --restart unless-stopped
     --health-cmd "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)\""
     --health-interval 15s --health-timeout 5s --health-retries 3 --health-start-period 10s
+    --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m
+    --cap-drop ALL --security-opt no-new-privileges:true
+    --memory 128m --pids-limit 100
     --label sis.config={{ docker_app_config_id }}
-    -p {{ app_port }}:5000 -e APP_ROLE={{ group_names | first }}
+    -p {{ app_bind }}:{{ app_port }}:5000 -e APP_ROLE={{ group_names | first }}
     {{ app_image }}
   when: not docker_app_exists or docker_app_label != docker_app_config_id
   changed_when: true
 
-- name: Allow app port in UFW
+# SIS5 opened port 5000 for everybody: not needed any more (published on a private IP)
+- name: UFW - remove the old rule "5000 from anywhere" (SIS5)
   community.general.ufw:
     rule: allow
     port: "{{ app_port | string }}"
     proto: tcp
+    delete: true

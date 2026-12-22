@@ -3,6 +3,7 @@
 backend_packages:
   - git
   - python3-pip
+  - python3-redis      # Redis client for the API (from Ubuntu, no pip needed)
 backend_pip_packages:
   - requests
 backend_ppa: ppa:git-core/ppa

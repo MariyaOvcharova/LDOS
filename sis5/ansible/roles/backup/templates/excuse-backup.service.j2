@@ -1,9 +1,27 @@
 # {{ ansible_managed }}
 [Unit]
-Description=Backup of Excuse API code and logs
+Description=Backup of Excuse API code, logs and Redis database
+After=redis-server.service
 
 [Service]
 Type=oneshot
 User={{ deploy_user }}
 Group={{ deploy_user }}
 ExecStart={{ backup_script }}
+# Redis password: root-only file, systemd gives a private copy to this run only
+LoadCredential=redis.pass:{{ redis_password_file }}
+
+# Sandbox: the backup may only write to the backup folder
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths={{ backup_dir }}
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# (no RestrictSUIDSGID: its seccomp filter breaks "stat" in GNU tar 1.35 on this kernel;
+#  without capabilities and with NoNewPrivileges deploy-bot cannot use setuid files anyway)
+CapabilityBoundingSet=
+UMask=0077

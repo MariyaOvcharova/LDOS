@@ -9,7 +9,7 @@
     msg: "Requests library version {{ smoke_tests_req.stdout }} is working!"
 
 - name: SMOKE TEST 3 - Git is installed
-  ansible.builtin.command: git --version
+  ansible.builtin.command: git --version  # noqa command-instead-of-module
   register: smoke_tests_git
   changed_when: false
 

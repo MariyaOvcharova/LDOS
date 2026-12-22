@@ -1,34 +1,38 @@
 ---
-# SIS6: the playbook only connects roles. All work is inside ansible/roles/.
+# Final project: the playbook only connects roles. All work is inside ansible/roles/.
 # Run only one part with tags, for example:
 #   ansible-playbook -i inventory.ini site.yml --tags smoke
 #   ansible-playbook -i inventory.ini site.yml --tags backend,smoke
-# Tags: common, backend, frontend, docker, backup, smoke
+# Tags: common, security, redis, backend, backup, frontend, docker, smoke
 
-- name: Base setup on all VMs (SIS3)
+- name: Base setup and security on all VMs
   hosts: all
   become: true
   roles:
     - role: common
       tags: [common]
+    - role: security
+      tags: [security]
 
-- name: Backend VM2 (SIS1, SIS2, SIS3)
+- name: Backend VM - data storage, API, backups
   hosts: backend
   become: true
   roles:
+    - role: redis
+      tags: [redis]
     - role: backend
       tags: [backend]
     - role: backup
       tags: [backup]
 
-- name: Frontend VM1 (SIS1, SIS3)
+- name: Frontend VM - nginx web site and reverse proxy
   hosts: frontend
   become: true
   roles:
     - role: frontend
       tags: [frontend]
 
-- name: Docker and my container from Docker Hub (SIS5)
+- name: Docker and my container from Docker Hub on both VMs
   hosts: all
   become: true
   roles:

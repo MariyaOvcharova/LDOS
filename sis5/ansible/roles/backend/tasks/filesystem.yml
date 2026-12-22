@@ -8,22 +8,30 @@
     group: "{{ dev_group }}"
     mode: '0775'
 
+# The API (user excuse-api) writes the log: group excuse-api may write, others only read
 - name: Create log folder
   ansible.builtin.file:
     path: "{{ log_dir }}"
     state: directory
     owner: "{{ app_user }}"
-    group: "{{ app_user }}"
-    mode: '0755'
+    group: "{{ api_user }}"
+    mode: '0775'
 
 - name: Create error.log
   ansible.builtin.copy:
     content: ""
     dest: "{{ log_dir }}/error.log"
     owner: "{{ app_user }}"
-    group: "{{ app_user }}"
-    mode: '0644'
+    group: "{{ api_user }}"
+    mode: '0664'
     force: false
+
+- name: Set error.log owner and permissions
+  ansible.builtin.file:
+    path: "{{ log_dir }}/error.log"
+    owner: "{{ app_user }}"
+    group: "{{ api_user }}"
+    mode: '0664'
 
 # SIS2: permissions
 - name: Create backup folder (chown deploy-bot, chmod 700)

@@ -28,7 +28,7 @@ variable "run_ansible" {
 variable "base_image" {
   description = "Base Ubuntu disk for install_mode = image (made by scripts/make-base-image.ps1)"
   type        = string
-  default     = "D:/sis5-vms/base/ubuntu-26.04-base.vdi"
+  default     = "D:/sis5-vms/base/ubuntu-26.04-final.vdi"
 }
 
 variable "vm_folder" {
@@ -37,10 +37,16 @@ variable "vm_folder" {
   default     = "D:/sis5-vms"
 }
 
-variable "bridge_adapter" {
-  description = "Host network card for the bridged adapter. Empty = found automatically (the card with internet now)"
+variable "internal_network" {
+  description = "Name of the VirtualBox internal network between the VMs (no laptop, no Wi-Fi involved)"
   type        = string
-  default     = ""
+  default     = "sis-net"
+}
+
+variable "internal_subnet" {
+  description = "Private subnet of the internal network; every VM gets a fixed IP from it (vms.ip)"
+  type        = string
+  default     = "10.10.10.0/24"
 }
 
 variable "vm_user" {
@@ -56,15 +62,21 @@ variable "vm_password" {
 }
 
 variable "vms" {
-  description = "All VMs of the project: resources and network card MAC (IP comes from DHCP)"
+  description = "All VMs of the project: resources, network cards and fixed internal IP"
   type = map(object({
     role     = string # ansible group: frontend / backend
     cpus     = number
     memory   = number # MB
     disk     = number # MB
-    mac      = string # NIC 1 bridged, fixed MAC: OpenTofu finds the VM by it (IPv6 link-local)
+    ip       = string # fixed IP in the internal network (internal_subnet)
+    mac      = string # NIC 1 internal network
     mac_nat  = string # NIC 2 NAT: internet for the VM in any network
-    app_port = number # laptop port forwarded through NAT to the app (port 5000) in the VM
+    app_port = number # laptop port forwarded through NAT to the web site (port 80) in the VM
     ssh_port = number # laptop port forwarded through NAT to SSH (port 22) in the VM
   }))
+
+  validation {
+    condition     = length([for k, v in var.vms : k if v.role == "frontend"]) == 1
+    error_message = "Exactly one VM must have role = \"frontend\" (it is the Ansible control node)."
+  }
 }

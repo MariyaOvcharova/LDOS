@@ -1,12 +1,13 @@
 ---
-- name: Create main.py (same as in SIS3, existing file is not changed)
+# Code belongs to the developers (mariya, develop-team may edit);
+# the API user excuse-api can only read it (others = r), not change it.
+- name: Deploy the API code main.py
   ansible.builtin.template:
     src: main.py.j2
     dest: "{{ app_dir }}/main.py"
     owner: "{{ app_user }}"
     group: "{{ dev_group }}"
     mode: '0664'
-    force: false
   notify: Restart api
 
 - name: Create systemd unit excuse-api.service (Restart=always)

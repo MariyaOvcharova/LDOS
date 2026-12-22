@@ -20,14 +20,13 @@ autoinstall:
   network:
     version: 2
     ethernets:
-      # NIC 1, bridged: same network as the laptop. IPv4 by DHCP if the network gives it.
-      # IPv6 link-local (from the MAC) always works: OpenTofu and Ansible use it.
+      # NIC 1, internal network "${intnet}": private subnet only between my VMs, fixed IP
       lan:
         match:
           macaddress: "${mac}"
         set-name: enp0s3
-        dhcp4: true
-        optional: true
+        dhcp4: false
+        addresses: ["${ip}/${prefix}"]
       # NIC 2, NAT: internet through the laptop in any network
       nat:
         match:

@@ -1,0 +1,27 @@
+---
+# Only these users may log in over SSH (key only, no passwords, no root)
+security_ssh_allow_users:
+  - mariya
+  - deploy-bot
+security_ssh_max_auth_tries: 3
+
+# fail2ban: ban an IP for 1 hour after 5 failed SSH logins in 10 minutes
+security_f2b_bantime: 1h
+security_f2b_findtime: 10m
+security_f2b_maxretry: 5
+
+# Kernel network hardening (ip_forward is NOT touched: Docker needs it)
+security_sysctl:
+  net.ipv4.conf.all.rp_filter: 1            # drop packets with a spoofed source address
+  net.ipv4.conf.default.rp_filter: 1
+  net.ipv4.conf.all.accept_redirects: 0     # ignore ICMP redirects (route hijacking)
+  net.ipv4.conf.default.accept_redirects: 0
+  net.ipv6.conf.all.accept_redirects: 0
+  net.ipv4.conf.all.send_redirects: 0
+  net.ipv4.conf.all.accept_source_route: 0
+  net.ipv4.tcp_syncookies: 1                # SYN flood protection
+  net.ipv4.icmp_echo_ignore_broadcasts: 1
+  kernel.dmesg_restrict: 1                  # only root reads the kernel log
+  kernel.kptr_restrict: 2                   # hide kernel addresses
+  fs.protected_hardlinks: 1
+  fs.protected_symlinks: 1

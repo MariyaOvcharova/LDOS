@@ -43,7 +43,7 @@
 
 - name: SMOKE TEST 20 - After a crash the container comes back by itself and answers /health
   ansible.builtin.uri:
-    url: "http://localhost:{{ app_port }}/health"
+    url: "http://{{ app_bind }}:{{ app_port }}/health"
   register: smoke_tests_health_after
   retries: 10
   delay: 3

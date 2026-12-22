@@ -1,4 +1,3 @@
 ---
-frontend_ports:
-  - '22'
-  - '80'
+# (all frontend settings are shared and live in group_vars/all.yml)
+frontend_site_name: excuse-gen

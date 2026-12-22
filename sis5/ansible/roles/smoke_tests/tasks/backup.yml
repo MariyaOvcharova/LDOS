@@ -22,12 +22,12 @@
     smoke_tests_latest_archive: "{{ (smoke_tests_archives.files | map(attribute='path') | sort | last) | default('') }}"
 
 - name: List the newest archive
-  ansible.builtin.command: tar -tzf {{ smoke_tests_latest_archive }}
+  ansible.builtin.command: tar -tzf {{ smoke_tests_latest_archive }}  # noqa command-instead-of-module
   register: smoke_tests_archive_list
   changed_when: false
   when: smoke_tests_archives.matched > 0
 
-- name: SMOKE TEST 18 - Archive exists, belongs to deploy-bot, has main.py and logs, at most 7 kept
+- name: SMOKE TEST 18 - Archive exists, belongs to deploy-bot, has main.py, logs and Redis snapshot, at most 7 kept
   ansible.builtin.assert:
     that:
       - smoke_tests_archives.matched >= 1
@@ -35,4 +35,5 @@
       - (smoke_tests_archives.files | map(attribute='pw_name') | unique | list) == [deploy_user]
       - "(app_dir | regex_replace('^/', '')) + '/main.py' in smoke_tests_archive_list.stdout"
       - "(log_dir | regex_replace('^/', '')) + '/' in smoke_tests_archive_list.stdout"
+      - "'redis-dump.rdb' in smoke_tests_archive_list.stdout_lines"
     success_msg: "{{ smoke_tests_archives.matched }} archive(s), newest {{ smoke_tests_latest_archive | basename }}"

@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+# fail2ban: block IPs that try to guess SSH logins
+[sshd]
+enabled  = true
+backend  = systemd
+bantime  = {{ security_f2b_bantime }}
+findtime = {{ security_f2b_findtime }}
+maxretry = {{ security_f2b_maxretry }}

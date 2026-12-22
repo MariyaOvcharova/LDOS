@@ -23,6 +23,7 @@
     name: "{{ backend_packages }}"
     state: present
     update_cache: true
+    cache_valid_time: "{{ apt_cache_valid_time }}"
     lock_timeout: "{{ apt_lock_timeout }}"
   register: backend_apt
   retries: "{{ net_retries }}"

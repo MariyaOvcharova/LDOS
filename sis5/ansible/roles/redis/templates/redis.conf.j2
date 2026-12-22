@@ -1,0 +1,42 @@
+# {{ ansible_managed }}
+# Redis for the Excuse API. Security: only localhost, password, no dangerous commands.
+
+# Network: listen ONLY on localhost of the backend (not on the internal network)
+bind 127.0.0.1 -::1
+protected-mode yes
+port {{ redis_port }}
+tcp-backlog 128
+timeout 300
+
+# Run under systemd (unit redis-server.service, user redis)
+supervised systemd
+daemonize no
+pidfile /run/redis/redis-server.pid
+loglevel notice
+logfile /var/log/redis/redis-server.log
+
+# Password (generated on the backend, never in git)
+requirepass {{ redis_password }}
+
+# Commands an attacker could use to change the server are switched off
+rename-command CONFIG ""
+rename-command DEBUG ""
+rename-command MODULE ""
+rename-command SHUTDOWN SHUTDOWN_EXCUSE
+
+# Data: RDB snapshots in {{ redis_data_dir }} (only user redis has access, chmod 700)
+{% for rule in redis_save_rules %}
+save {{ rule }}
+{% endfor %}
+dir {{ redis_data_dir }}
+dbfilename dump.rdb
+appendonly no
+stop-writes-on-bgsave-error yes
+rdbcompression yes
+rdbchecksum yes
+
+# Limits
+maxmemory {{ redis_maxmemory }}
+maxmemory-policy noeviction
+maxclients 100
+databases 2

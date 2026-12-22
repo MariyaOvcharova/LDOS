@@ -1,0 +1,172 @@
+---
+# Final project tests: the web application works end to end, and it is secure.
+
+# ---------- Security on every VM ----------
+- name: Read the effective SSH server settings
+  ansible.builtin.command: sshd -T
+  register: smoke_tests_sshd
+  changed_when: false
+
+- name: SMOKE TEST 22 - SSH - keys only, no root login, only allowed users
+  ansible.builtin.assert:
+    that:
+      - "'passwordauthentication no' in smoke_tests_sshd.stdout_lines"
+      - "'permitrootlogin no' in smoke_tests_sshd.stdout_lines"
+      - "'kbdinteractiveauthentication no' in smoke_tests_sshd.stdout_lines"
+      - smoke_tests_sshd.stdout_lines | select('match', '^allowusers ') | list | length > 0
+    success_msg: "SSH hardening is active"
+
+- name: SMOKE TEST 23 - fail2ban protects SSH
+  ansible.builtin.command: fail2ban-client status sshd
+  register: smoke_tests_f2b
+  changed_when: false
+  failed_when: "'Currently banned' not in smoke_tests_f2b.stdout"
+
+- name: Read UFW policy
+  ansible.builtin.command: ufw status verbose
+  register: smoke_tests_ufw
+  changed_when: false
+
+- name: SMOKE TEST 24 - Firewall denies all incoming by default, port 5000 is not open
+  ansible.builtin.assert:
+    that:
+      - "'Default: deny (incoming)' in smoke_tests_ufw.stdout"
+      - "(app_port | string) + '/tcp' not in smoke_tests_ufw.stdout"
+    success_msg: "UFW default deny incoming"
+
+- name: SMOKE TEST 25 - Container is hardened (read-only, no capabilities, private port)
+  ansible.builtin.command: >
+    docker inspect -f
+    '{% raw %}{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.Config.User}}
+    {{range $p, $b := .HostConfig.PortBindings}}{{(index $b 0).HostIp}}{{end}}{% endraw %}'
+    {{ app_container }}
+  register: smoke_tests_ctr
+  changed_when: false
+  failed_when: >
+    not smoke_tests_ctr.stdout.startswith('true [ALL]') or
+    'no-new-privileges' not in smoke_tests_ctr.stdout or
+    'appuser' not in smoke_tests_ctr.stdout or
+    not smoke_tests_ctr.stdout.endswith(app_bind)
+
+# ---------- Backend: Redis + API ----------
+- name: Backend data storage and API
+  when: "'backend' in group_names"
+  block:
+    - name: Redis without password must be refused
+      ansible.builtin.command: redis-cli -h 127.0.0.1 -p {{ redis_port }} ping
+      register: smoke_tests_redis_noauth
+      changed_when: false
+
+    - name: Redis with password
+      ansible.builtin.shell: |
+        set -o pipefail
+        REDISCLI_AUTH="$(cat {{ redis_password_file }})" redis-cli --no-auth-warning -h 127.0.0.1 -p {{ redis_port }} ping
+      args:
+        executable: /bin/bash
+      register: smoke_tests_redis_auth
+      changed_when: false
+
+    - name: Which addresses listen on the Redis port
+      ansible.builtin.shell: |
+        set -o pipefail
+        ss -Hltn 'sport = :{{ redis_port }}' | awk '{print $4}'
+      args:
+        executable: /bin/bash
+      register: smoke_tests_redis_listen
+      changed_when: false
+
+    - name: SMOKE TEST 26 - Redis needs a password and listens only on localhost
+      ansible.builtin.assert:
+        that:
+          - "'NOAUTH' in smoke_tests_redis_noauth.stdout"
+          - smoke_tests_redis_auth.stdout == 'PONG'
+          - smoke_tests_redis_listen.stdout_lines | length > 0
+          - smoke_tests_redis_listen.stdout_lines | reject('match', '^(127\\.0\\.0\\.1|\\[::1\\]):') | list | length == 0
+        success_msg: "Redis: password required, listens on {{ smoke_tests_redis_listen.stdout_lines | join(', ') }}"
+
+    - name: Systemd security score of excuse-api (0 = best, 10 = worst)
+      ansible.builtin.shell: |
+        set -o pipefail
+        systemd-analyze security excuse-api.service --no-pager | tail -1
+      args:
+        executable: /bin/bash
+      register: smoke_tests_score
+      changed_when: false
+
+    - name: Read the user of the API process
+      ansible.builtin.command: systemctl show excuse-api -p User --value  # noqa command-instead-of-module
+      register: smoke_tests_api_user
+      changed_when: false
+
+    - name: SMOKE TEST 27 - API runs as its own user in a systemd sandbox (exposure below 5)
+      ansible.builtin.assert:
+        that:
+          - smoke_tests_api_user.stdout == api_user
+          - (smoke_tests_score.stdout | regex_search('[0-9]+\\.[0-9]+') | float) < 5.0
+        success_msg: "user={{ smoke_tests_api_user.stdout }}, {{ smoke_tests_score.stdout }}"
+
+# ---------- Frontend: the whole chain through nginx ----------
+- name: Web application end to end
+  when: "'frontend' in group_names"
+  block:
+    - name: SMOKE TEST 28 - Web page, API and Redis work through nginx
+      ansible.builtin.uri:
+        url: http://localhost/api/health
+      register: smoke_tests_e2e
+      retries: 5
+      delay: 3
+      until: smoke_tests_e2e.status == 200 and smoke_tests_e2e.json.redis
+
+    - name: Web page is served
+      ansible.builtin.uri:
+        url: http://localhost/
+        return_content: true
+      register: smoke_tests_page
+      failed_when: "'IT Excuse Generator' not in smoke_tests_page.content"
+
+    - name: Add a test excuse through the API (write to Redis)
+      ansible.builtin.uri:
+        url: http://localhost/api/excuses
+        method: POST
+        body_format: json
+        body:
+          text: "Smoke test {{ ansible_facts['date_time']['epoch'] }}: the test wrote this"
+        status_code: 201
+      register: smoke_tests_new
+
+    - name: Read all excuses
+      ansible.builtin.uri:
+        url: http://localhost/api/excuses
+      register: smoke_tests_all
+
+    - name: Delete the test excuse again
+      ansible.builtin.uri:
+        url: "http://localhost/api/excuses/{{ smoke_tests_new.json.id }}"
+        method: DELETE
+
+    - name: SMOKE TEST 29 - Data written through the web site is stored in Redis
+      ansible.builtin.assert:
+        that:
+          - smoke_tests_new.json.id in (smoke_tests_all.json | map(attribute='id') | list)
+        success_msg: "excuse {{ smoke_tests_new.json.id }} was saved and read back"
+
+    - name: Ask the info service 6 times
+      ansible.builtin.uri:
+        url: http://localhost/info/health
+      register: smoke_tests_lb
+      loop: "{{ range(6) | list }}"
+
+    - name: SMOKE TEST 30 - nginx load balances over the containers on both VMs
+      ansible.builtin.assert:
+        that:
+          - (smoke_tests_lb.results | map(attribute='json.role') | unique | list | length) == (groups['all'] | length)
+        success_msg: "answers from: {{ smoke_tests_lb.results | map(attribute='json.role') | unique | join(', ') }}"
+
+    # state=stopped: OK only if the port can NOT be connected (closed / dropped by UFW)
+    - name: SMOKE TEST 31 - Redis is NOT reachable from the other VM (only localhost)
+      ansible.builtin.wait_for:
+        host: "{{ backend_ip }}"
+        port: "{{ redis_port }}"
+        state: stopped
+        connect_timeout: 2
+        timeout: 6

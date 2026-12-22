@@ -1,16 +1,59 @@
+# {{ ansible_managed }}
 [Unit]
 Description=IT Excuse Generator Backend API
-After=network.target
+After=network-online.target redis-server.service
+Wants=network-online.target redis-server.service
 
 [Service]
-User={{ app_user }}
+Type=simple
+# Own system user (no login, no home, no sudo) - not the admin user
+User={{ api_user }}
+Group={{ api_user }}
 WorkingDirectory={{ app_dir }}
 ExecStart=/usr/bin/python3 main.py
-# Reliability: systemd starts the app again if it stops or crashes.
+Environment=API_LISTEN={{ backend_ip }} API_PORT={{ api_port }} API_LOG={{ log_dir }}/error.log
+# Redis password: root-only file; systemd gives a private copy to this process only
+LoadCredential=redis.pass:{{ redis_password_file }}
+
+# ---- Self-healing ----
+# Restart=always: systemd starts the app again if it stops or crashes.
 # RestartSec=5: wait 5 s between tries, so a broken app (e.g. main.py deleted)
 # does not hit the systemd start limit (5 starts in 10 s) and stay "failed".
 Restart=always
 RestartSec=5
+
+# ---- Process isolation (systemd sandbox) ----
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths={{ log_dir }}
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0027
+
+# ---- Resource limits ----
+MemoryMax=128M
+TasksMax=64
+LimitNOFILE=1024
 
 [Install]
 WantedBy=multi-user.target
