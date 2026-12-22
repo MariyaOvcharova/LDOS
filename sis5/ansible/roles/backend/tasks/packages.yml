@@ -1,0 +1,39 @@
+---
+- name: Install repository tools
+  ansible.builtin.apt:
+    name: software-properties-common
+    state: present
+    lock_timeout: "{{ apt_lock_timeout }}"
+  register: backend_apt_tools
+  retries: "{{ net_retries }}"
+  delay: "{{ net_delay }}"
+  until: backend_apt_tools is succeeded
+
+- name: Add external Git PPA repository
+  ansible.builtin.command: add-apt-repository -y {{ backend_ppa }}
+  args:
+    creates: /etc/apt/sources.list.d/git-core-ubuntu-ppa-*.sources
+  register: backend_ppa_add
+  retries: "{{ net_retries }}"
+  delay: "{{ net_delay }}"
+  until: backend_ppa_add is succeeded
+
+- name: Install Git and Python3-pip
+  ansible.builtin.apt:
+    name: "{{ backend_packages }}"
+    state: present
+    update_cache: true
+    lock_timeout: "{{ apt_lock_timeout }}"
+  register: backend_apt
+  retries: "{{ net_retries }}"
+  delay: "{{ net_delay }}"
+  until: backend_apt is succeeded
+
+- name: Install Python requests library via pip
+  ansible.builtin.pip:
+    name: "{{ backend_pip_packages }}"
+    break_system_packages: true
+  register: backend_pip
+  retries: "{{ net_retries }}"
+  delay: "{{ net_delay }}"
+  until: backend_pip is succeeded

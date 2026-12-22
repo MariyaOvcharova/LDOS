@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Daily backup of Excuse API
+
+[Timer]
+OnCalendar={{ backup_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

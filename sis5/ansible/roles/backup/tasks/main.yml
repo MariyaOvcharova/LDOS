@@ -1,0 +1,50 @@
+---
+# SIS6: daily backup of the backend code and logs, made by deploy-bot
+- name: Backup folder exists (deploy-bot, chmod 700)
+  ansible.builtin.file:
+    path: "{{ backup_dir }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: '0700'
+
+- name: Install backup script
+  ansible.builtin.template:
+    src: excuse-backup.sh.j2
+    dest: "{{ backup_script }}"
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install systemd service and timer for the backup
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - excuse-backup.service
+    - excuse-backup.timer
+  notify: Reload systemd
+
+- name: Apply systemd reload now
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the daily timer
+  ansible.builtin.systemd:
+    name: excuse-backup.timer
+    state: started
+    enabled: true
+
+- name: Look for existing archives
+  ansible.builtin.find:
+    paths: "{{ backup_dir }}"
+    patterns: "{{ backup_prefix }}-*.tar.gz"
+  register: backup_existing
+
+- name: Make the first backup now (no archive yet)
+  ansible.builtin.systemd:
+    name: excuse-backup.service
+    state: started
+  when: backup_existing.matched == 0

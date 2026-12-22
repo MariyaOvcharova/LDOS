@@ -1,0 +1,21 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Backup of the Excuse API code and logs. Runs as {{ deploy_user }} (systemd timer).
+# Result: {{ backup_dir }}/{{ backup_prefix }}-YYYY-MM-DD_HHMMSS.tar.gz
+# Only the last {{ backup_keep }} archives are kept.
+set -euo pipefail
+
+BACKUP_DIR="{{ backup_dir }}"
+KEEP={{ backup_keep }}
+STAMP="$(date +%F_%H%M%S)"
+ARCHIVE="$BACKUP_DIR/{{ backup_prefix }}-$STAMP.tar.gz"
+
+# Paths are stored without the leading "/" so restore can unpack with -C /
+tar -czf "$ARCHIVE.tmp" -C / {% for src in backup_sources %}{{ src | regex_replace('^/', '') }} {% endfor %}
+
+mv "$ARCHIVE.tmp" "$ARCHIVE"     # a half-written archive never looks like a real one
+echo "Backup created: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
+
+# Rotation: newest first, delete everything after the first $KEEP
+ls -1t "$BACKUP_DIR"/{{ backup_prefix }}-*.tar.gz | tail -n +$((KEEP + 1)) | xargs -r rm -f --
+echo "Archives kept: $(ls -1 "$BACKUP_DIR"/{{ backup_prefix }}-*.tar.gz | wc -l)"

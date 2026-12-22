@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Backup of Excuse API code and logs
+
+[Service]
+Type=oneshot
+User={{ deploy_user }}
+Group={{ deploy_user }}
+ExecStart={{ backup_script }}

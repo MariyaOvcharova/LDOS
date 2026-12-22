@@ -1,0 +1,3 @@
+---
+# Address of the backend, used by the frontend test "nc -zv backend 22"
+smoke_tests_backend_ip: "{{ hostvars[groups['backend'][0]].ansible_host }}"

@@ -1,0 +1,10 @@
+---
+# What is backed up and how many archives are kept
+backup_sources:
+  - "{{ app_dir }}"
+  - "{{ log_dir }}"
+backup_keep: 7
+backup_prefix: excuse-backup
+backup_script: /usr/local/bin/excuse-backup.sh
+# systemd OnCalendar: once a day at 03:00 (Persistent=true runs a missed backup after boot)
+backup_schedule: "*-*-* 03:00:00"

@@ -1,0 +1,65 @@
+---
+# Frontend VM1 (SIS1, SIS3)
+- name: Install Nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+    lock_timeout: "{{ apt_lock_timeout }}"
+  register: frontend_apt
+  retries: "{{ net_retries }}"
+  delay: "{{ net_delay }}"
+  until: frontend_apt is succeeded
+
+- name: Start and enable Nginx
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
+
+# SIS1: filesystem plan
+- name: Create web folder
+  ansible.builtin.file:
+    path: "{{ web_root }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0755'
+
+- name: Create index.html
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ web_root }}/index.html"
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0644'
+    force: false
+
+- name: Create log folder
+  ansible.builtin.file:
+    path: "{{ log_dir }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0755'
+
+- name: Create error.log
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ log_dir }}/error.log"
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0644'
+    force: false
+
+# SIS3: firewall
+- name: Configure UFW for Frontend (SSH and HTTP)
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: "{{ frontend_ports }}"
+
+- name: Enable UFW on Frontend
+  community.general.ufw:
+    state: enabled

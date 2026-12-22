@@ -1,0 +1,88 @@
+---
+- name: SMOKE TEST 2 - Python requests library works
+  ansible.builtin.command: python3 -c "import requests; print(requests.__version__)"
+  register: smoke_tests_req
+  changed_when: false
+
+- name: Show requests version
+  ansible.builtin.debug:
+    msg: "Requests library version {{ smoke_tests_req.stdout }} is working!"
+
+- name: SMOKE TEST 3 - Git is installed
+  ansible.builtin.command: git --version
+  register: smoke_tests_git
+  changed_when: false
+
+- name: Show Git version
+  ansible.builtin.debug:
+    msg: "{{ smoke_tests_git.stdout }}"
+
+- name: SMOKE TEST 4 - deploy-bot is in group develop-team
+  ansible.builtin.command: id -nG {{ deploy_user }}
+  register: smoke_tests_id
+  changed_when: false
+  failed_when: dev_group not in smoke_tests_id.stdout.split()
+
+- name: SMOKE TEST 5 - User redis exists
+  ansible.builtin.command: id redis
+  changed_when: false
+
+- name: Get permissions of backup folder, Redis folder and SSH files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ backup_dir }}"
+    - /var/lib/redis
+    - "/home/{{ deploy_user }}/.ssh"
+    - "/home/{{ deploy_user }}/.ssh/authorized_keys"
+  register: smoke_tests_perm
+
+- name: SMOKE TEST 6 - Permissions are correct (700, 700, 700, 600)
+  ansible.builtin.assert:
+    that:
+      - smoke_tests_perm.results[0].stat.mode == '0700'
+      - smoke_tests_perm.results[0].stat.pw_name == deploy_user
+      - smoke_tests_perm.results[1].stat.mode == '0700'
+      - smoke_tests_perm.results[1].stat.pw_name == 'redis'
+      - smoke_tests_perm.results[2].stat.mode == '0700'
+      - smoke_tests_perm.results[3].stat.mode == '0600'
+    success_msg: "All permissions are correct"
+
+- name: Check sudo rights of deploy-bot
+  ansible.builtin.command: sudo -l -U {{ deploy_user }}
+  register: smoke_tests_sudo
+  changed_when: false
+
+- name: SMOKE TEST 7 - deploy-bot can only restart excuse-api
+  ansible.builtin.assert:
+    that:
+      - "'systemctl restart excuse-api.service' in smoke_tests_sudo.stdout"
+    success_msg: "deploy-bot sudo rule is correct"
+
+- name: Check service status
+  ansible.builtin.command: systemctl is-active excuse-api  # noqa command-instead-of-module
+  register: smoke_tests_svc
+  changed_when: false
+  failed_when: smoke_tests_svc.stdout != 'active'
+
+- name: SMOKE TEST 8 - excuse-api is active (running) and enabled
+  ansible.builtin.command: systemctl is-enabled excuse-api  # noqa command-instead-of-module
+  register: smoke_tests_svc_en
+  changed_when: false
+  failed_when: smoke_tests_svc_en.stdout != 'enabled'
+
+- name: SMOKE TEST 9 - Application process (main.py) is running
+  ansible.builtin.command: pgrep -f main.py
+  changed_when: false
+
+- name: Read backend firewall status
+  ansible.builtin.command: ufw status
+  register: smoke_tests_ufw_back
+  changed_when: false
+
+- name: SMOKE TEST 10 - Backend firewall allows 22 and 8000
+  ansible.builtin.assert:
+    that:
+      - "'22/tcp' in smoke_tests_ufw_back.stdout"
+      - "(api_port | string) + '/tcp' in smoke_tests_ufw_back.stdout"
+    success_msg: "Backend firewall rules are correct"

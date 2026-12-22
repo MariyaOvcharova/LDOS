@@ -1,0 +1,8 @@
+---
+# Backend packages (SIS3)
+backend_packages:
+  - git
+  - python3-pip
+backend_pip_packages:
+  - requests
+backend_ppa: ppa:git-core/ppa

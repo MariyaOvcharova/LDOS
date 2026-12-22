@@ -1,0 +1,16 @@
+[Unit]
+Description=IT Excuse Generator Backend API
+After=network.target
+
+[Service]
+User={{ app_user }}
+WorkingDirectory={{ app_dir }}
+ExecStart=/usr/bin/python3 main.py
+# Reliability: systemd starts the app again if it stops or crashes.
+# RestartSec=5: wait 5 s between tries, so a broken app (e.g. main.py deleted)
+# does not hit the systemd start limit (5 starts in 10 s) and stay "failed".
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

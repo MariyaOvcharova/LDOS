@@ -1,0 +1,6 @@
+# Always LF line endings: scripts and templates are copied to Linux VMs,
+# and bash / systemd break on Windows CRLF line endings.
+* text=auto eol=lf
+*.docx binary
+*.pdf binary
+*.vdi binary

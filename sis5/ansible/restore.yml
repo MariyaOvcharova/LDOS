@@ -1,0 +1,65 @@
+---
+# SIS6 Recovery: restore the backend code and logs from the newest backup,
+# restart excuse-api and run all smoke tests.
+#   ansible-playbook -i inventory.ini restore.yml
+#   ansible-playbook -i inventory.ini restore.yml -e restore_archive=/var/backups/excuse-db/excuse-backup-2026-12-22_030000.tar.gz
+
+- name: Restore backend from backup
+  hosts: backend
+  become: true
+  tasks:
+    - name: Find backup archives
+      ansible.builtin.find:
+        paths: "{{ backup_dir }}"
+        patterns: "excuse-backup-*.tar.gz"
+      register: restore_found
+
+    - name: Stop if there is no backup
+      ansible.builtin.assert:
+        that: restore_found.matched > 0 or restore_archive is defined
+        fail_msg: "No archives in {{ backup_dir }} - nothing to restore"
+
+    - name: Choose the archive (newest by name, the name contains the date)
+      ansible.builtin.set_fact:
+        restore_file: "{{ restore_archive | default(restore_found.files | map(attribute='path') | sort | last) }}"
+
+    - name: Show which archive is restored
+      ansible.builtin.debug:
+        msg: "Restoring {{ restore_file }}"
+
+    - name: Stop excuse-api while files are replaced
+      ansible.builtin.systemd:
+        name: excuse-api
+        state: stopped
+
+    - name: Unpack the archive to / (owners and permissions are kept)
+      ansible.builtin.command: tar -xzpf {{ restore_file }} -C /
+      changed_when: true
+
+    # Without main.py the service crashed again and again; systemd may have
+    # marked it "failed" (start limit). reset-failed clears that state.
+    - name: Clear the failed state of excuse-api
+      ansible.builtin.command: systemctl reset-failed excuse-api  # noqa command-instead-of-module
+      changed_when: false
+      failed_when: false
+
+    - name: Start excuse-api again
+      ansible.builtin.systemd:
+        name: excuse-api
+        state: restarted
+        daemon_reload: true
+
+    - name: Wait until main.py is running
+      ansible.builtin.command: pgrep -f main.py
+      register: restore_pgrep
+      changed_when: false
+      retries: 5
+      delay: 2
+      until: restore_pgrep.rc == 0
+
+- name: Smoke tests after restore
+  hosts: all
+  become: true
+  roles:
+    - role: smoke_tests
+      tags: [smoke]

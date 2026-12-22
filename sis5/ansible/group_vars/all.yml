@@ -1,0 +1,27 @@
+---
+# Shared project variables. They live here (not in one role) because several
+# roles use them: e.g. smoke_tests checks what backend / frontend created.
+# Ansible loads group_vars/ next to the playbook automatically.
+
+app_user: mariya
+deploy_user: deploy-bot
+dev_group: develop-team
+
+# Backend (SIS1 filesystem plan)
+app_dir: /opt/excuse-api/app
+log_dir: /var/log/excuse-gen
+backup_dir: /var/backups/excuse-db
+api_port: 8000
+
+# Frontend
+web_root: /var/www/excuse-gen/html
+
+# SIS5 container
+app_image: mariyaovcharova/sis5-app:1.0
+app_container: sis5-app
+app_port: 5000
+
+# Reliability: apt waits for the dpkg lock and retries on network errors
+apt_lock_timeout: 300
+net_retries: 5
+net_delay: 10

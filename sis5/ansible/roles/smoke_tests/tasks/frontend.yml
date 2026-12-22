@@ -1,0 +1,40 @@
+---
+# Same checks as test.sh from SIS3
+- name: SMOKE TEST 11 - Local web server answers HTTP 200 (curl -I localhost)
+  ansible.builtin.uri:
+    url: http://localhost
+    method: HEAD
+    status_code: 200
+
+- name: SMOKE TEST 12 - Backend SSH port is reachable (nc -zv backend 22)
+  ansible.builtin.wait_for:
+    host: "{{ smoke_tests_backend_ip }}"
+    port: 22
+    timeout: 5
+
+- name: Get permissions of web and log folders
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ web_root }}/index.html"
+    - "{{ log_dir }}/error.log"
+  register: smoke_tests_front_files
+
+- name: SMOKE TEST 13 - index.html and error.log exist
+  ansible.builtin.assert:
+    that:
+      - smoke_tests_front_files.results[0].stat.exists
+      - smoke_tests_front_files.results[1].stat.exists
+    success_msg: "Project files exist"
+
+- name: Read frontend firewall status
+  ansible.builtin.command: ufw status
+  register: smoke_tests_ufw_front
+  changed_when: false
+
+- name: SMOKE TEST 14 - Frontend firewall allows 22 and 80
+  ansible.builtin.assert:
+    that:
+      - "'22/tcp' in smoke_tests_ufw_front.stdout"
+      - "'80/tcp' in smoke_tests_ufw_front.stdout"
+    success_msg: "Frontend firewall rules are correct"

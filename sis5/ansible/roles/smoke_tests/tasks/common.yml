@@ -1,0 +1,6 @@
+---
+- name: SMOKE TEST 1 - Time synchronization is enabled
+  ansible.builtin.command: timedatectl show -p NTP --value
+  register: smoke_tests_ntp
+  changed_when: false
+  failed_when: smoke_tests_ntp.stdout != 'yes'

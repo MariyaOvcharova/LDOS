@@ -1,0 +1,16 @@
+---
+# Backend VM2 (SIS1, SIS2, SIS3): each part of the setup is in its own file
+- name: Packages (SIS3)
+  ansible.builtin.import_tasks: packages.yml
+
+- name: Groups, users and sudo (SIS2)
+  ansible.builtin.import_tasks: users.yml
+
+- name: Folders and permissions (SIS1, SIS2)
+  ansible.builtin.import_tasks: filesystem.yml
+
+- name: Systemd service excuse-api (SIS2)
+  ansible.builtin.import_tasks: service.yml
+
+- name: Firewall (SIS3)
+  ansible.builtin.import_tasks: firewall.yml

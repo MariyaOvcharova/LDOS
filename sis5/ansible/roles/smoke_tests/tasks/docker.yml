@@ -1,0 +1,19 @@
+---
+- name: SMOKE TEST 15 - Container sis5-app is running
+  ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Running{{ "}}" }}' {{ app_container }}
+  register: smoke_tests_running
+  changed_when: false
+  failed_when: smoke_tests_running.stdout != 'true'
+
+- name: SMOKE TEST 16 - App answers on /health
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_port }}/health"
+    return_content: true
+  register: smoke_tests_health
+  retries: 10
+  delay: 3
+  until: smoke_tests_health.status == 200
+
+- name: Show app answer
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: {{ smoke_tests_health.json }}"

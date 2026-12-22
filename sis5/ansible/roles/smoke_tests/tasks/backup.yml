@@ -1,0 +1,38 @@
+---
+- name: SMOKE TEST 17 - Backup timer is active and enabled
+  ansible.builtin.command: systemctl is-active excuse-backup.timer  # noqa command-instead-of-module
+  register: smoke_tests_timer
+  changed_when: false
+  failed_when: smoke_tests_timer.stdout != 'active'
+
+- name: Backup timer is enabled
+  ansible.builtin.command: systemctl is-enabled excuse-backup.timer  # noqa command-instead-of-module
+  register: smoke_tests_timer_en
+  changed_when: false
+  failed_when: smoke_tests_timer_en.stdout != 'enabled'
+
+- name: Find backup archives
+  ansible.builtin.find:
+    paths: "{{ backup_dir }}"
+    patterns: "excuse-backup-*.tar.gz"
+  register: smoke_tests_archives
+
+- name: Newest archive (by name, the name contains the date)
+  ansible.builtin.set_fact:
+    smoke_tests_latest_archive: "{{ (smoke_tests_archives.files | map(attribute='path') | sort | last) | default('') }}"
+
+- name: List the newest archive
+  ansible.builtin.command: tar -tzf {{ smoke_tests_latest_archive }}
+  register: smoke_tests_archive_list
+  changed_when: false
+  when: smoke_tests_archives.matched > 0
+
+- name: SMOKE TEST 18 - Archive exists, belongs to deploy-bot, has main.py and logs, at most 7 kept
+  ansible.builtin.assert:
+    that:
+      - smoke_tests_archives.matched >= 1
+      - smoke_tests_archives.matched <= 7
+      - (smoke_tests_archives.files | map(attribute='pw_name') | unique | list) == [deploy_user]
+      - "(app_dir | regex_replace('^/', '')) + '/main.py' in smoke_tests_archive_list.stdout"
+      - "(log_dir | regex_replace('^/', '')) + '/' in smoke_tests_archive_list.stdout"
+    success_msg: "{{ smoke_tests_archives.matched }} archive(s), newest {{ smoke_tests_latest_archive | basename }}"

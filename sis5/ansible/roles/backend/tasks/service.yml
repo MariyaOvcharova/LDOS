@@ -1,0 +1,29 @@
+---
+- name: Create main.py (same as in SIS3, existing file is not changed)
+  ansible.builtin.template:
+    src: main.py.j2
+    dest: "{{ app_dir }}/main.py"
+    owner: "{{ app_user }}"
+    group: "{{ dev_group }}"
+    mode: '0664'
+    force: false
+  notify: Restart api
+
+- name: Create systemd unit excuse-api.service (Restart=always)
+  ansible.builtin.template:
+    src: excuse-api.service.j2
+    dest: /etc/systemd/system/excuse-api.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart api
+
+- name: Enable and start excuse-api
+  ansible.builtin.systemd:
+    name: excuse-api
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Apply pending handlers now
+  ansible.builtin.meta: flush_handlers

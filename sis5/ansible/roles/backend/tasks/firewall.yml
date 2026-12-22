@@ -1,0 +1,13 @@
+---
+- name: Configure UFW for Backend (SSH and port 8000)
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop:
+    - '22'
+    - "{{ api_port | string }}"
+
+- name: Enable UFW on Backend
+  community.general.ufw:
+    state: enabled

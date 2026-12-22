@@ -1,0 +1,79 @@
+---
+# SIS6 Reliability tests: the services come back by themselves after a crash.
+# Note: "docker kill" is NOT used for the crash. Docker treats docker kill / docker stop
+# as a manual stop, and restart policy unless-stopped then (correctly) keeps the
+# container stopped. A real crash = the main process dies, so we kill -9 its PID.
+
+- name: Read restart policy and health of the container
+  ansible.builtin.command: >
+    docker inspect -f
+    '{% raw %}{{.HostConfig.RestartPolicy.Name}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}{% endraw %}'
+    {{ app_container }}
+  register: smoke_tests_policy
+  changed_when: false
+  retries: 10
+  delay: 5
+  until: smoke_tests_policy.stdout.split()[1] | default('') == 'healthy'
+
+- name: SMOKE TEST 19 - Container has restart unless-stopped and is healthy (healthcheck)
+  ansible.builtin.assert:
+    that:
+      - smoke_tests_policy.stdout.split()[0] == 'unless-stopped'
+      - smoke_tests_policy.stdout.split()[1] == 'healthy'
+    success_msg: "restart={{ smoke_tests_policy.stdout.split()[0] }}, health={{ smoke_tests_policy.stdout.split()[1] }}"
+
+- name: Container PID and restart count before the crash
+  ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Pid{{ "}}" }} {{ "{{" }}.RestartCount{{ "}}" }}' {{ app_container }}
+  register: smoke_tests_before
+  changed_when: false
+
+- name: Crash the container (kill -9 its main process)
+  ansible.builtin.command: kill -9 {{ smoke_tests_before.stdout.split()[0] }}
+  changed_when: true
+
+- name: Wait until Docker started the container again
+  ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Running{{ "}}" }} {{ "{{" }}.RestartCount{{ "}}" }}' {{ app_container }}
+  register: smoke_tests_after
+  changed_when: false
+  retries: 15
+  delay: 2
+  until: >
+    smoke_tests_after.stdout.split()[0] == 'true' and
+    (smoke_tests_after.stdout.split()[1] | int) > (smoke_tests_before.stdout.split()[1] | int)
+
+- name: SMOKE TEST 20 - After a crash the container comes back by itself and answers /health
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_port }}/health"
+  register: smoke_tests_health_after
+  retries: 10
+  delay: 3
+  until: smoke_tests_health_after.status == 200
+
+# ---------- excuse-api (backend only) ----------
+- name: Read Restart setting of excuse-api
+  ansible.builtin.command: systemctl show excuse-api -p Restart --value  # noqa command-instead-of-module
+  register: smoke_tests_api_restart
+  changed_when: false
+  failed_when: smoke_tests_api_restart.stdout != 'always'
+  when: "'backend' in group_names"
+
+- name: PID of excuse-api before the crash
+  ansible.builtin.command: systemctl show excuse-api -p MainPID --value  # noqa command-instead-of-module
+  register: smoke_tests_api_pid
+  changed_when: false
+  failed_when: smoke_tests_api_pid.stdout == '0'
+  when: "'backend' in group_names"
+
+- name: Crash excuse-api (kill -9 main.py)
+  ansible.builtin.command: kill -9 {{ smoke_tests_api_pid.stdout }}
+  changed_when: true
+  when: "'backend' in group_names"
+
+- name: SMOKE TEST 21 - excuse-api (Restart=always) is running again with a new PID
+  ansible.builtin.command: systemctl show excuse-api -p MainPID --value  # noqa command-instead-of-module
+  register: smoke_tests_api_new_pid
+  changed_when: false
+  retries: 10
+  delay: 2
+  until: smoke_tests_api_new_pid.stdout not in ['0', smoke_tests_api_pid.stdout]
+  when: "'backend' in group_names"

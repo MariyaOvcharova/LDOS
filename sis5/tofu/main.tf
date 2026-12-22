@@ -179,7 +179,7 @@ resource "terraform_data" "ansible" {
   triggers_replace = {
     vms       = [for k, v in terraform_data.vm : v.id]
     inventory = local_file.inventory.content
-    playbooks = sha1(join("", [for f in fileset("${path.module}/../ansible", "*.yml") : filesha1("${path.module}/../ansible/${f}")]))
+    playbooks = sha1(join("", [for f in fileset("${path.module}/../ansible", "**") : filesha1("${path.module}/../ansible/${f}")]))
   }
 
   provisioner "local-exec" {

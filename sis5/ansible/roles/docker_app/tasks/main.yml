@@ -1,0 +1,74 @@
+---
+# SIS5: install Docker on all VMs and run my image from Docker Hub
+- name: Install Docker
+  ansible.builtin.apt:
+    name: docker.io
+    state: present
+    update_cache: true
+    lock_timeout: "{{ apt_lock_timeout }}"
+  register: docker_app_apt
+  retries: "{{ net_retries }}"
+  delay: "{{ net_delay }}"
+  until: docker_app_apt is succeeded
+
+- name: Start and enable Docker
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Add user mariya to group docker (run docker without sudo)
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  loop: "{{ docker_app_users }}"
+
+- name: Pull my image from Docker Hub
+  ansible.builtin.command: docker pull {{ app_image }}
+  register: docker_app_pull
+  changed_when: "'Downloaded newer image' in docker_app_pull.stdout"
+  retries: "{{ net_retries }}"
+  delay: "{{ net_delay }}"
+  until: docker_app_pull is succeeded
+
+# The container gets a label with the image + config version. If the running
+# container has another label (old image or old settings), it is created again.
+- name: Read name and label of the existing container sis5-app
+  ansible.builtin.command: >
+    docker ps -a --filter name=^{{ app_container }}$
+    --format '{{ "{{" }}.Names{{ "}}" }}|{{ "{{" }}.Label "sis.config"{{ "}}" }}'
+  register: docker_app_existing
+  changed_when: false
+
+# exists = there is a container with this name; label = its config ("" for an old one)
+- name: Remember if the container exists and which config it has
+  ansible.builtin.set_fact:
+    docker_app_exists: "{{ docker_app_existing.stdout | length > 0 }}"
+    docker_app_label: "{{ (docker_app_existing.stdout ~ '|').split('|')[1] }}"
+
+- name: Remove old container if image or settings changed
+  ansible.builtin.command: docker rm -f {{ app_container }}
+  when: docker_app_exists and docker_app_label != docker_app_config_id
+  changed_when: true
+
+# Reliability:
+#  --restart unless-stopped  Docker starts the container again after a crash or reboot
+#  --health-*                Docker calls /health every 15 s; 3 failures = "unhealthy"
+- name: Run container sis5-app (restart policy + healthcheck)
+  ansible.builtin.command: >
+    docker run -d --name {{ app_container }}
+    --restart unless-stopped
+    --health-cmd "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)\""
+    --health-interval 15s --health-timeout 5s --health-retries 3 --health-start-period 10s
+    --label sis.config={{ docker_app_config_id }}
+    -p {{ app_port }}:5000 -e APP_ROLE={{ group_names | first }}
+    {{ app_image }}
+  when: not docker_app_exists or docker_app_label != docker_app_config_id
+  changed_when: true
+
+- name: Allow app port in UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ app_port | string }}"
+    proto: tcp

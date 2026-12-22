@@ -1,0 +1,5 @@
+---
+# ansible-lint settings for SIS6
+profile: production
+exclude_paths:
+  - inventory.ini

@@ -1,0 +1,43 @@
+---
+# SIS1: filesystem plan
+- name: Create code folder
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ dev_group }}"
+    mode: '0775'
+
+- name: Create log folder
+  ansible.builtin.file:
+    path: "{{ log_dir }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0755'
+
+- name: Create error.log
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ log_dir }}/error.log"
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0644'
+    force: false
+
+# SIS2: permissions
+- name: Create backup folder (chown deploy-bot, chmod 700)
+  ansible.builtin.file:
+    path: "{{ backup_dir }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: '0700'
+
+- name: Create Redis data folder (only redis has access)
+  ansible.builtin.file:
+    path: /var/lib/redis
+    state: directory
+    owner: redis
+    group: redis
+    mode: '0700'

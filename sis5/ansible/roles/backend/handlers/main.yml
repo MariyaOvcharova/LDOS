@@ -1,0 +1,6 @@
+---
+- name: Restart api
+  ansible.builtin.systemd:
+    name: excuse-api
+    state: restarted
+    daemon_reload: true

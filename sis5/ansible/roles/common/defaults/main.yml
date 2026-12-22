@@ -1,0 +1,7 @@
+---
+# Packages for every VM (SIS3)
+common_packages:
+  - openssh-server
+  - curl
+  - netcat-openbsd
+  - ufw

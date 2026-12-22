@@ -1,0 +1,24 @@
+---
+# All smoke tests of the project. import_tasks (static) is used on purpose:
+# the role tag "smoke" is then given to every test, so `--tags smoke` runs them all.
+# `when` picks the tests that belong to the host's group.
+- name: Tests for all VMs
+  ansible.builtin.import_tasks: common.yml
+
+- name: Tests for the backend
+  ansible.builtin.import_tasks: backend.yml
+  when: "'backend' in group_names"
+
+- name: Tests for the backups (SIS6)
+  ansible.builtin.import_tasks: backup.yml
+  when: "'backend' in group_names"
+
+- name: Tests for the frontend
+  ansible.builtin.import_tasks: frontend.yml
+  when: "'frontend' in group_names"
+
+- name: Tests for the Docker container
+  ansible.builtin.import_tasks: docker.yml
+
+- name: Reliability tests - crash and self-healing (SIS6)
+  ansible.builtin.import_tasks: reliability.yml

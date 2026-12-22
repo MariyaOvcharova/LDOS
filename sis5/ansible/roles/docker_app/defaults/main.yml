@@ -1,0 +1,6 @@
+---
+docker_app_users:
+  - mariya
+# Change the version when the docker run settings change: the container is then recreated
+docker_app_config_version: v2-healthcheck
+docker_app_config_id: "{{ app_image }}-{{ docker_app_config_version }}"
