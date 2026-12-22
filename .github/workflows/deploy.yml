@@ -1,0 +1,69 @@
+---
+# SIS6 "one button" deploy. Actions -> Deploy SIS -> Run workflow -> choose action.
+# Runs on the self-hosted runner on my Windows laptop (VirtualBox lives there).
+# The runner works in the project folder on the laptop (default D:\LDOS), because
+# the OpenTofu state, SSH key and inventory are there (they are never in git).
+name: Deploy SIS
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        type: choice
+        required: true
+        default: plan
+        options:
+          - plan
+          - apply
+          - destroy
+          - smoke
+          - restore
+      confirm_destroy:
+        description: "For destroy only: type DESTROY to confirm"
+        type: string
+        required: false
+        default: ""
+
+# Only one deploy at a time (two tofu runs on one state would break it)
+concurrency:
+  group: sis-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: ${{ inputs.action }}
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 120
+    env:
+      # Project folder on the laptop: repository variable SIS_ROOT, default D:\LDOS
+      SIS_ROOT: ${{ vars.SIS_ROOT || 'D:\LDOS' }}
+      # VM password from GitHub Secrets (Settings -> Secrets and variables -> Actions)
+      VM_PASSWORD: ${{ secrets.VM_PASSWORD }}
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Check destroy confirmation
+        if: inputs.action == 'destroy' && inputs.confirm_destroy != 'DESTROY'
+        run: |
+          Write-Error "destroy needs confirm_destroy = DESTROY"
+          exit 1
+
+      - name: Check the VM password secret
+        if: inputs.action == 'plan' || inputs.action == 'apply' || inputs.action == 'destroy'
+        run: |
+          if (-not $env:VM_PASSWORD) { Write-Error "Secret VM_PASSWORD is not set"; exit 1 }
+          Write-Host "Secret VM_PASSWORD is set (value is hidden)"
+
+      - name: Update the project folder to the pushed code
+        run: |
+          git -C $env:SIS_ROOT fetch origin
+          git -C $env:SIS_ROOT pull --ff-only origin ${{ github.ref_name }}
+          if ($LASTEXITCODE -ne 0) { Write-Error "git pull failed (local changes in $env:SIS_ROOT?)"; exit 1 }
+          git -C $env:SIS_ROOT log --oneline -1
+
+      - name: Run ops.ps1 ${{ inputs.action }}
+        run: |
+          & "$env:SIS_ROOT\sis5\ops.ps1" -Action ${{ inputs.action }}
+          exit $LASTEXITCODE

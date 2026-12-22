@@ -1,0 +1,50 @@
+---
+# SIS6 CI: checks the code on every push (GitHub cloud runner, no VMs needed)
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tofu:
+    name: OpenTofu fmt + validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sis5/tofu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: opentofu/setup-opentofu@v1
+
+      - name: tofu fmt -check
+        run: tofu fmt -check -recursive -diff
+
+      - name: tofu init (no backend, only providers)
+        run: tofu init -backend=false -input=false
+
+      - name: tofu validate
+        run: tofu validate
+
+  ansible:
+    name: ansible-lint + yamllint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install linters
+        run: |
+          pip install ansible-lint yamllint
+          ansible-galaxy collection install community.general ansible.posix
+
+      - name: yamllint
+        run: yamllint sis5/ansible .github
+
+      - name: ansible-lint
+        working-directory: sis5/ansible
+        run: ansible-lint site.yml restore.yml
