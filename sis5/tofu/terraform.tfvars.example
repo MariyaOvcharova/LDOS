@@ -1,0 +1,19 @@
+# Copy to terraform.tfvars and change the values
+iso_path    = "C:/Users/<you>/Downloads/ubuntu-26.04.1-live-server-amd64.iso"
+vm_folder   = "D:/sis5-vms"
+vm_user     = "mariya"
+vm_password = "change-me"
+
+# iso   = install Ubuntu from the ISO (unattended, ~20-30 min)
+# image = clone the base image made by scripts/make-base-image.ps1 (~3-5 min)
+install_mode = "iso"
+base_image   = "D:/sis5-vms/base/ubuntu-26.04-base.vdi"
+
+# Optional: fixed host card for the bridged adapter (VBoxManage list bridgedifs).
+# Without it OpenTofu takes the card that has internet right now.
+# bridge_adapter = "Intel(R) Wi-Fi 6 AX201 160MHz"
+
+vms = {
+  "sis5-frontend" = { role = "frontend", cpus = 1, memory = 1536, disk = 25600, mac = "08:00:27:51:00:01", mac_nat = "08:00:27:51:10:01", app_port = 5051, ssh_port = 2251 }
+  "sis5-backend"  = { role = "backend", cpus = 1, memory = 1536, disk = 25600, mac = "08:00:27:52:00:02", mac_nat = "08:00:27:52:10:02", app_port = 5052, ssh_port = 2252 }
+}

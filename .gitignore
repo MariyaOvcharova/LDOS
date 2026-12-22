@@ -1,0 +1,22 @@
+# Старый локальный клон (заменён этим репозиторием)
+LDOS-repo/
+
+# OpenTofu: state, плагины, секреты, сгенерированные файлы
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+terraform.tfvars
+.generated/
+*.log
+tfplan
+after-destroy.txt
+
+# Python
+__pycache__/
+*.pyc
+
+# Office temp / презентации не храним
+~$*
+*.pdf
+*.pptx

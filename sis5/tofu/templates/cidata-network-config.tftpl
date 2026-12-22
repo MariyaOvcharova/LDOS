@@ -1,0 +1,16 @@
+version: 2
+ethernets:
+  # NIC 1, bridged: same network as the laptop. IPv4 by DHCP if the network gives it
+  # (home Wi-Fi yes, some university networks no). IPv6 link-local always works.
+  lan:
+    match:
+      macaddress: "${mac}"
+    set-name: enp0s3
+    dhcp4: true
+    optional: true
+  # NIC 2, NAT: internet through the laptop in any network
+  nat:
+    match:
+      macaddress: "${mac_nat}"
+    set-name: enp0s8
+    dhcp4: true

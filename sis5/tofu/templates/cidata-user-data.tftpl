@@ -1,0 +1,29 @@
+#cloud-config
+# First boot of a VM cloned from the base image (cloud-init, NoCloud data source)
+hostname: ${hostname}
+fqdn: ${hostname}.local
+preserve_hostname: false
+manage_etc_hosts: true
+
+# the user already exists in the base image; do not create the default "ubuntu" user
+users: []
+
+# new SSH host keys for every VM (the base image has none)
+ssh_deletekeys: true
+ssh_genkeytypes: [ed25519, ecdsa, rsa]
+
+write_files:
+  - path: /home/${user}/.ssh/authorized_keys
+    content: |
+      ${pubkey}
+    owner: ${user}:${user}
+    permissions: "0600"
+    defer: true
+  - path: /etc/sudoers.d/90-${user}
+    content: |
+      ${user} ALL=(ALL) NOPASSWD:ALL
+    permissions: "0440"
+
+timezone: Etc/UTC
+ntp:
+  enabled: true

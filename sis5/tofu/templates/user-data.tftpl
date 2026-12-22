@@ -1,0 +1,62 @@
+#cloud-config
+# Ubuntu autoinstall config. Two steps fill it:
+#   1) OpenTofu templatefile() fills $${...}  (MAC, user, SSH key)
+#   2) VBoxManage unattended fills its own VBOX_INSERT placeholders (hostname, user, password hash)
+#   (do not write two "at" signs in comments: VBoxManage reads them as a placeholder)
+autoinstall:
+  version: 1
+  apt:
+    fallback: offline-install
+  locale: @@VBOX_INSERT_LOCALE@@
+  keyboard:
+    layout: us
+  shutdown: reboot
+  storage:
+    layout:
+      name: direct
+    swap:
+      size: 0
+
+  network:
+    version: 2
+    ethernets:
+      # NIC 1, bridged: same network as the laptop. IPv4 by DHCP if the network gives it.
+      # IPv6 link-local (from the MAC) always works: OpenTofu and Ansible use it.
+      lan:
+        match:
+          macaddress: "${mac}"
+        set-name: enp0s3
+        dhcp4: true
+        optional: true
+      # NIC 2, NAT: internet through the laptop in any network
+      nat:
+        match:
+          macaddress: "${mac_nat}"
+        set-name: enp0s8
+        dhcp4: true
+
+  identity:
+    hostname: '@@VBOX_INSERT_HOSTNAME_WITHOUT_DOMAIN@@'
+    username: '@@VBOX_INSERT_USER_LOGIN@@'
+    realname: '@@VBOX_INSERT_USER_FULL_NAME@@'
+    password: '@@VBOX_INSERT_USER_PASSWORD_SHACRYPT512@@'
+
+  # OpenSSH server + my public key, so OpenTofu and Ansible can log in
+  ssh:
+    install-server: true
+    allow-pw: true
+    authorized-keys:
+      - "${pubkey}"
+
+  user-data:
+    timezone: Etc/UTC
+    ntp:
+      enabled: true
+
+  late-commands:
+    # sudo without password (Ansible cannot type a password)
+    - "echo '${user} ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/90-${user}"
+    - chmod 440 /target/etc/sudoers.d/90-${user}
+    - cp /cdrom/vboxpostinstall.sh /target/root/vboxpostinstall.sh
+    - chmod +x /target/root/vboxpostinstall.sh
+    - curtin in-target --target=/target -- /bin/bash /root/vboxpostinstall.sh --direct
