@@ -34,4 +34,4 @@ User from Internet ──port 80──► VM 1 Frontend ──port 8000──►
   Fix: wait until they finish (in the final project the script waits for the lock itself).
 * The backend was not reachable when the laptop changed Wi-Fi: bridged IPs depend on the
   network. In the final project the VMs use their own internal network
-  `10.10.10.0/24` — see [`../sis5`](../sis5).
+  `10.10.10.0/24` — see [`../final`](../final).

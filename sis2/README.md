@@ -34,5 +34,5 @@ systemctl status excuse-api.service
 sudo -l -U deploy-bot
 ```
 
-The same setup is automated later with Ansible: [`../ansible-sis4`](../ansible-sis4)
-and the role `backend` in [`../sis5/ansible/roles`](../sis5/ansible/roles).
+The same setup is automated later with Ansible: [`../sis4`](../sis4)
+and the role `backend` in [`../final/ansible/roles`](../final/ansible/roles).

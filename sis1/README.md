@@ -40,4 +40,4 @@ bash setup-filesystem.sh
 ```
 
 Plan of automation: Bash scripts first, later the application in a Docker container.
-This plan is implemented in the final project: [`../sis5`](../sis5).
+This plan is implemented in the final project: [`../final`](../final).

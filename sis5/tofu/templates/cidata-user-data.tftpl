@@ -10,7 +10,7 @@ users: []
 
 # new SSH host keys for every VM (the base image has none)
 ssh_deletekeys: true
-ssh_genkeytypes: [ed25519]   # one modern key type: first boot is faster
+ssh_genkeytypes: [ed25519, ecdsa, rsa]
 
 write_files:
   - path: /home/${user}/.ssh/authorized_keys
