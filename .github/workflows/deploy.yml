@@ -65,5 +65,5 @@ jobs:
 
       - name: Run ops.ps1 ${{ inputs.action }}
         run: |
-          & "$env:SIS_ROOT\sis5\ops.ps1" -Action ${{ inputs.action }}
+          & "$env:SIS_ROOT\final\ops.ps1" -Action ${{ inputs.action }}
           exit $LASTEXITCODE

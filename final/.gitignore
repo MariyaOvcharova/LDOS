@@ -1,0 +1,17 @@
+# OpenTofu: state, provider plugins, secrets, generated files
+tofu/.terraform/
+tofu/*.tfstate
+tofu/*.tfstate.*
+tofu/.terraform.tfstate.lock.info
+tofu/terraform.tfvars
+tofu/.generated/
+tofu/*.log
+tofu/tfplan
+tofu/after-destroy.txt
+
+# Python
+__pycache__/
+*.pyc
+
+# Office temp files
+~$*

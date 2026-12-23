@@ -1,0 +1,47 @@
+---
+# Final project: the playbook only connects roles. All work is inside ansible/roles/.
+# Run only one part with tags, for example:
+#   ansible-playbook -i inventory.ini site.yml --tags smoke
+#   ansible-playbook -i inventory.ini site.yml --tags backend,smoke
+# Tags: common, security, redis, backend, backup, frontend, docker, smoke
+
+- name: Base setup and security on all VMs
+  hosts: all
+  become: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: security
+      tags: [security]
+
+- name: Backend VM - data storage, API, backups
+  hosts: backend
+  become: true
+  roles:
+    - role: redis
+      tags: [redis]
+    - role: backend
+      tags: [backend]
+    - role: backup
+      tags: [backup]
+
+- name: Frontend VM - nginx web site and reverse proxy
+  hosts: frontend
+  become: true
+  roles:
+    - role: frontend
+      tags: [frontend]
+
+- name: Docker and my container from Docker Hub on both VMs
+  hosts: all
+  become: true
+  roles:
+    - role: docker_app
+      tags: [docker]
+
+- name: Smoke tests
+  hosts: all
+  become: true
+  roles:
+    - role: smoke_tests
+      tags: [smoke]
