@@ -5,51 +5,48 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IT Excuse Generator</title>
 <style>
-  :root { --bg: #f4f6fb; --card: #fff; --text: #1b2333; --muted: #5d6779; --accent: #3557d6; --line: #dfe3ec; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #11151d; --card: #1a202b; --text: #e6e9ef; --muted: #9aa3b5; --accent: #7d97ff; --line: #2c3442; }
-  }
+  :root { color-scheme: light; --bg: #f9f7f1; --text: #111; --muted: #6b6a66; --line: #e3e1da; --field: #f1efe8; --btn: #161616; --btn-text: #fff; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text); }
-  main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
-  h1 { margin: 0 0 4px; font-size: 28px; }
-  .sub { color: var(--muted); margin: 0 0 24px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-  #excuse { font-size: 22px; min-height: 66px; margin: 0 0 16px; }
-  button { font: inherit; border: 0; border-radius: 8px; padding: 8px 16px; background: var(--accent); color: #fff; cursor: pointer; }
-  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); padding: 4px 10px; }
-  form { display: flex; gap: 8px; }
-  input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); min-width: 0; }
-  ol { padding-left: 24px; margin: 0; }
-  li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; }
-  li span { flex: 1; }
-  .votes { color: var(--muted); font-variant-numeric: tabular-nums; }
-  footer { color: var(--muted); font-size: 13px; }
-  .err { color: #c0392b; }
+  body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+         font: 17px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 24px 40px; }
+  h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  h2 { margin: 0 0 12px; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+  .hero { padding: 72px 0 64px; }
+  #excuse { margin: 0 0 36px; min-height: 2.2em; font-size: clamp(34px, 6.5vw, 56px); line-height: 1.1;
+            font-weight: 700; letter-spacing: -.03em; text-wrap: balance; overflow-wrap: anywhere; }
+  section { border-top: 1px solid var(--line); padding: 32px 0; }
+  button { font: inherit; border: 0; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #0071e3; outline-offset: 2px; }
+  .primary { background: var(--btn); color: var(--btn-text); border-radius: 14px; padding: 16px 32px; font-size: 19px; font-weight: 500; transition: transform .15s; }
+  .primary:active { transform: scale(.97); }
+  .soft { background: var(--field); color: var(--text); border-radius: 12px; padding: 10px 16px; min-height: 44px; }
+  form { display: flex; gap: 10px; }
+  input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--field); border: 0; border-radius: 12px; padding: 10px 16px; }
+  input::placeholder { color: var(--muted); opacity: 1; }
+  #msg { margin: 10px 0 0; min-height: 1.5em; color: var(--muted); font-size: 15px; }
+  footer { border-top: 1px solid var(--line); padding-top: 20px; color: var(--muted); font-size: 13px; }
+  .err { color: #d70015; }
+  @media (prefers-reduced-motion: reduce) { .primary { transition: none; } }
 </style>
 </head>
 <body>
 <main>
   <h1>IT Excuse Generator</h1>
-  <p class="sub">Final project LDOS &middot; nginx &rarr; Excuse API (systemd) &rarr; Redis</p>
 
-  <div class="card">
-    <p id="excuse">Loading&hellip;</p>
-    <button id="next">Give me another excuse</button>
+  <div class="hero">
+    <p id="excuse" aria-live="polite">Loading&hellip;</p>
+    <button id="next" class="primary">New excuse</button>
   </div>
 
-  <div class="card">
+  <section>
+    <h2>Add your own</h2>
     <form id="add">
-      <input id="text" maxlength="200" placeholder="Add your own excuse" required>
-      <button>Add</button>
+      <input id="text" minlength="3" maxlength="200" placeholder="It worked yesterday&hellip;" aria-label="Your excuse" required>
+      <button class="soft">Add</button>
     </form>
-    <p id="msg"></p>
-  </div>
-
-  <div class="card">
-    <h2 style="margin-top:0;font-size:18px">Top excuses</h2>
-    <ol id="top"></ol>
-  </div>
+    <p id="msg" role="status"></p>
+  </section>
 
   <footer id="info">&nbsp;</footer>
 </main>
@@ -70,28 +67,15 @@ function showErr(id, text) {
 }
 
 async function nextExcuse() {
-  try { $("excuse").textContent = (await api("/api/excuse")).text; }
-  catch (e) { showErr("excuse", "API error: " + e.message); }
-}
-
-async function loadTop() {
   try {
-    const list = await api("/api/excuses");
-    $("top").replaceChildren(...list.slice(0, 10).map((e) => {
-      const li = document.createElement("li");
-      const span = document.createElement("span");
-      span.textContent = e.text;
-      const votes = document.createElement("b");
-      votes.className = "votes";
-      votes.textContent = e.votes;
-      const btn = document.createElement("button");
-      btn.className = "ghost";
-      btn.textContent = "+1";
-      btn.onclick = async () => { await api("/api/excuses/" + e.id + "/vote", { method: "POST" }); loadTop(); };
-      li.append(span, votes, btn);
-      return li;
-    }));
-  } catch (e) { $("top").textContent = "API error: " + e.message; }
+    let text;
+    for (let i = 0; i < 3; i++) {   // try not to show the same excuse twice in a row
+      text = (await api("/api/excuse")).text;
+      if (text !== $("excuse").textContent) break;
+    }
+    $("excuse").textContent = text;
+  }
+  catch (e) { showErr("excuse", "API error: " + e.message); }
 }
 
 async function loadInfo() {
@@ -108,10 +92,10 @@ $("add").onsubmit = async (ev) => {
   try {
     await api("/api/excuses", { method: "POST", headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify({ text: $("text").value }) });
-    $("text").value = ""; $("msg").textContent = "Saved in Redis."; loadTop();
+    $("text").value = ""; $("msg").textContent = "Saved in Redis."; loadInfo();
   } catch (e) { showErr("msg", e.message); }
 };
-nextExcuse(); loadTop(); loadInfo();
+nextExcuse(); loadInfo();
 </script>
 </body>
 </html>
